@@ -1,0 +1,68 @@
+from flask import Flask, request, jsonify
+import requests
+import os
+from datetime import datetime
+
+app = Flask(__name__)
+
+# Токен для Telegram бота
+TELEGRAM_TOKEN = os.environ.get('TELEGRAM_TOKEN', '')
+TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
+
+def send_telegram(message):
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+    
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    data = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "text": message,
+        "parse_mode": "HTML"
+    }
+    try:
+        requests.post(url, json=data)
+    except:
+        pass
+
+@app.route('/webhook', methods=['POST'])
+def webhook():
+    data = request.get_json()
+    print(f"Получен сигнал: {data}")
+    
+    if not data:
+        return jsonify({"error": "No data"}), 400
+    
+    ticker = data.get('ticker', 'BTCUSDT')
+    signal = data.get('signal', 'unknown')
+    price = data.get('price', 0)
+    
+    if signal == 'buy':
+        emoji = "🟢"
+        action = "ПОКУПКА"
+    elif signal == 'sell':
+        emoji = "🔴"
+        action = "ПРОДАЖА"
+    else:
+        emoji = "⚪"
+        action = signal.upper()
+    
+    message = f"""
+{emoji} <b>ТОРГОВЫЙ СИГНАЛ</b> {emoji}
+
+Монета: {ticker}
+Сигнал: {action}
+Цена: ${price}
+Время: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+    """
+    
+    send_telegram(message)
+    
+    return jsonify({"status": "ok", "message": f"Signal {signal} received"}), 200
+
+@app.route('/')
+def home():
+    return "Бот работает! Используйте /webhook для сигналов"
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port)
